@@ -1,0 +1,126 @@
+--determine transactions where store id is null
+select count(*) as null_store_id 
+from freshmart_dataset.default.freshmart_transactions 
+where store_id is null;
+
+--determine transactions where customer id is null
+select count(*) as null_customer_id 
+from freshmart_dataset.default.freshmart_transactions 
+where customer_id is null;
+
+--determine transactions where transaction id is null
+select count(*) as null_transaction
+from freshmart_dataset.default.freshmart_transactions
+where transaction_id is null;
+
+--show all the rows where customer id is null
+select * 
+from freshmart_dataset.default.freshmart_transactions 
+where customer_id is null;
+
+--count the number of distinct payment methods 
+select count(distinct payment_method) as unique_payment_methods 
+from freshmart_dataset.default.freshmart_transactions;
+
+--classify/count the payment methods 
+select payment_method, count(*)
+from freshmart_dataset.default.freshmart_transactions 
+group by payment_method;
+
+--classify/count the payment methods 
+select payment_method,
+count(customer_id) as payment_method_count
+from freshmart_dataset.default.freshmart_transactions 
+group by payment_method;
+
+---replace the null values with 'unknown' in customer id
+select 
+case when customer_id is null then 'Not Loyalty Member'
+else customer_id 
+end as customer_id_clean
+from freshmart_dataset.default.freshmart_transactions;
+
+--average basket value 
+select avg(basket_value_zar) as avg_basket_value
+from freshmart_dataset.default.freshmart_transactions;
+
+--total sum of basket value 
+select round(sum(basket_value_zar),2) as total_revenue
+from freshmart_dataset.default.freshmart_transactions;
+
+--average no. of items in basket 
+select round(avg(num_items),0) as avg_basket_items
+from freshmart_dataset.default.freshmart_transactions;
+
+--total revenue from card transactions 
+select round(sum(basket_value_zar),2) as total_revenue_card
+from freshmart_dataset.default.freshmart_transactions 
+where payment_method = 'Card';
+
+--total revenue from cash transactions 
+select round(sum(basket_value_zar),2) as total_revenue_cash
+from freshmart_dataset.default.freshmart_transactions 
+where payment_method = 'Cash';
+
+--total revenue from mobile transactions 
+select round(sum(basket_value_zar),2) as total_revenue_mobile
+from freshmart_dataset.default.freshmart_transactions 
+where payment_method = 'Mobile';
+
+--join the 3 tables transactions, stores and stockout 
+SELECT
+    -- Transaction information
+    t.transaction_id,
+    t.transaction_date,
+    t.day_of_week,
+    monthname (transaction_date) as Month_name,
+    case 
+    when day_of_week in ('Monday','Tuesday','Wednesday','Thursday','Friday') then 'Weekday'
+    when day_of_week in ('Saturday','Sunday') then 'Weekend'
+    end as Day_Classification,
+    case when customer_id is null then 'Not Loyalty Member'
+    else customer_id 
+    end as customer_id_clean,
+    t.num_items,
+    t.basket_value_zar,
+    round(basket_value_zar/num_items,2) as cost_per_item,
+    t.payment_method,
+
+    -- Store information
+    s.store_id,
+    s.store_name,
+    s.province,
+    s.store_format,
+    s.floor_area_sqm,
+    s.opened_year,
+    s.region_manager,
+    s.has_nearby_competitor,
+        case when competitor_open_date is null then 'No Competitor'
+        else date_format(competitor_open_date, 'yyyy-MM-dd')
+        end as competitor_open_date,
+    -- Stockout information
+         CASE
+        WHEN so.stockout_id IS NOT NULL THEN 'Stockout in Store'
+        ELSE 'No Stockout'
+    END AS Stockout_Condition,
+             CASE
+        WHEN so.category IS NULL THEN 'No Stockout'
+        ELSE category
+    END AS Stockout_category,
+                 CASE
+        WHEN so.duration_hours IS NULL THEN 'No Stockout'
+        ELSE cast(duration_hours as string)
+    END AS stockout_duration_hours,
+                 CASE
+        WHEN so.note IS NULL THEN 'No Stockout'
+        ELSE note
+    END AS stockout_note
+FROM freshmart_dataset.freshmart.transactions AS t
+
+LEFT JOIN freshmart_dataset.freshmart.stores AS s
+    ON t.store_id = s.store_id
+
+LEFT JOIN freshmart_dataset.freshmart.stockouts AS so
+    ON t.store_id = so.store_id
+    AND CAST(t.transaction_date AS DATE) = CAST(so.date AS DATE)
+    ;
